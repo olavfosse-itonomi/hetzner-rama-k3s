@@ -1,12 +1,13 @@
-name: hetzner-k3s
+name: hetzner-rama-k3s
 version: 0.1.0
 
 authors:
   - Vito Botta <vito@botta.me>
+  - Olav Fosse <post@olavfosse.no>
 
 targets:
-  hetzner-k3s:
-    main: src/hetzner-k3s.cr
+  hetzner-rama-k3s:
+    main: src/hetzner-rama-k3s.cr
 
 crystal: 1.5.0
 

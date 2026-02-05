@@ -14,8 +14,8 @@ module Hetzner::K3s
 
     def self.print_banner
       puts "╭─────────────────────────────────────────╮".colorize(:green)
-      puts "│            hetzner-k3s                  │".colorize(:green)
-      puts "│   Production-ready K8s on Hetzner       │".colorize(:green)
+      puts "│          hetzner-rama-k3s               │".colorize(:green)
+      puts "│   K8s + Rama clusters on Hetzner        │".colorize(:green)
       puts "╰─────────────────────────────────────────╯".colorize(:green)
       puts
       puts "Version: #{Hetzner::K3s::CLI::VERSION}".colorize(:blue)
@@ -25,7 +25,7 @@ module Hetzner::K3s
     def self.print_sponsor_message
       puts
       puts "───────────────────────────────────────────────────────".colorize(:blue)
-      puts "  ❤️  Enjoying hetzner-k3s? Support its development:".colorize(:blue)
+      puts "  ❤️  Based on hetzner-k3s by Vito Botta".colorize(:blue)
       puts "  https://github.com/sponsors/vitobotta".colorize(:blue)
       puts "───────────────────────────────────────────────────────".colorize(:blue)
       puts
@@ -196,7 +196,7 @@ module Hetzner::K3s
 
     define_version VERSION
 
-    define_help description: "hetzner-k3s - A tool to create k3s clusters on Hetzner Cloud"
+    define_help description: "hetzner-rama-k3s - A tool to create k3s + Rama clusters on Hetzner Cloud"
 
     register_sub_command create : Create, description: "Create a cluster"
     register_sub_command delete : Delete, description: "Delete a cluster"
