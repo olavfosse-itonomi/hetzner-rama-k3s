@@ -4,6 +4,7 @@ require "./models/master_node_pool"
 require "./models/worker_node_pool"
 require "./models/datastore"
 require "./models/addons"
+require "./models/rama"
 
 class Configuration::Main
   include YAML::Serializable
@@ -37,6 +38,11 @@ class Configuration::Main
   getter create_load_balancer_for_the_kubernetes_api : Bool = false
   getter k3s_upgrade_concurrency : Int64 = 1
   getter grow_root_partition_automatically : Bool = true
+  getter rama : Configuration::Models::Rama? = nil
+
+  def rama_enabled? : Bool
+    !rama.nil?
+  end
 
   def all_kubelet_args
     ["cloud-provider=external", "resolv-conf=/etc/k8s-resolv.conf"] + kubelet_args

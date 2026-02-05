@@ -6,6 +6,8 @@ require "./firewall_manager"
 require "./instance_builder"
 require "./load_balancer_manager"
 require "./network_manager"
+require "../rama/instance_builder"
+require "../rama/setup"
 
 class Cluster::Create
   private getter configuration : Configuration::Loader
@@ -19,6 +21,8 @@ class Cluster::Create
   private getter instances : Array(Hetzner::Instance) = [] of Hetzner::Instance
   private getter master_instances : Array(Hetzner::Instance::Create)
   private getter worker_instances : Array(Hetzner::Instance::Create)
+  private getter rama_instances : Array(Hetzner::Instance::Create)
+  private getter rama_instance_builder : Rama::InstanceBuilder?
 
   private property kubernetes_masters_installation_queue_channel do
     Channel(Hetzner::Instance).new(5)
@@ -46,6 +50,13 @@ class Cluster::Create
 
     static_worker_node_pools = settings.worker_node_pools.reject(&.autoscaling_enabled)
     @worker_instances = create_worker_instances(static_worker_node_pools)
+
+    if (rama = settings.rama)
+      @rama_instance_builder = Rama::InstanceBuilder.new(settings, rama, hetzner_client, mutex, ssh_key, network)
+      @rama_instances = @rama_instance_builder.not_nil!.build_all_instances
+    else
+      @rama_instances = [] of Hetzner::Instance::Create
+    end
   end
 
   def run
@@ -58,6 +69,8 @@ class Cluster::Create
     initiate_k3s_setup
 
     create_instances_concurrently(worker_instances, kubernetes_workers_installation_queue_channel)
+
+    run_rama_deployment if settings.rama_enabled?
 
     completed_channel.receive
 
@@ -144,5 +157,66 @@ class Cluster::Create
 
   private def master_created_instances : Array(Hetzner::Instance)
     instances.select { |instance| master_instances.any? { |factory| factory.instance_name == instance.name } }
+  end
+
+  # ## Rama
+
+  private def run_rama_deployment
+    rama = settings.rama.not_nil!
+    builder = rama_instance_builder.not_nil!
+
+    # Create Rama VMs concurrently and wait for all to be ready
+    rama_created = [] of Hetzner::Instance
+    rama_wait_channel = Channel(Hetzner::Instance?).new
+    semaphore = Channel(Nil).new(10)
+
+    rama_instances.each do |instance_factory|
+      semaphore.send(nil)
+      spawn do
+        begin
+          created_instance = instance_factory.run
+          rama_wait_channel.send(created_instance)
+        rescue e : Exception
+          puts "Error creating Rama instance: #{e.message}"
+          rama_wait_channel.send(nil)
+        ensure
+          semaphore.receive
+        end
+      end
+    end
+
+    rama_instances.size.times do
+      instance = rama_wait_channel.receive
+      rama_created << instance if instance
+    end
+
+    # Partition created instances by role
+    zk_names = builder.zk_instance_names
+    conductor_name = builder.conductor_instance_name
+    supervisor_names = builder.supervisor_instance_names
+
+    zk_created = rama_created.select { |i| zk_names.includes?(i.name) }
+    conductor_created = rama_created.find { |i| i.name == conductor_name }
+    supervisor_created = rama_created.select { |i| supervisor_names.includes?(i.name) }
+
+    unless conductor_created
+      puts "ERROR: Rama conductor instance was not created".colorize(:red)
+      return
+    end
+
+    if zk_created.size != zk_names.size
+      puts "ERROR: Not all Rama ZooKeeper instances were created (#{zk_created.size}/#{zk_names.size})".colorize(:red)
+      return
+    end
+
+    # Run Rama setup: ZK -> Conductor -> Supervisors
+    Rama::Setup.new(
+      settings: settings,
+      rama: rama,
+      ssh_client: ssh_client,
+      zk_instances: zk_created,
+      conductor_instance: conductor_created,
+      supervisor_instances: supervisor_created
+    ).run
   end
 end

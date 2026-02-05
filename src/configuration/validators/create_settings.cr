@@ -2,6 +2,7 @@ require "./kubeconfig_path"
 require "./k3s_version"
 require "./datastore"
 require "./networking"
+require "./rama"
 require "../main"
 require "../models/networking"
 require "../models/datastore"
@@ -66,5 +67,15 @@ class Configuration::Validators::CreateSettings
     Configuration::Validators::KubectlPresence.new(errors).validate
 
     Configuration::Validators::HelmPresence.new(errors).validate
+
+    if (rama = settings.rama)
+      Configuration::Validators::Rama.new(
+        errors: errors,
+        rama: rama,
+        instance_types: instance_types,
+        all_locations: all_locations,
+        private_network_enabled: settings.networking.private_network.enabled
+      ).validate
+    end
   end
 end

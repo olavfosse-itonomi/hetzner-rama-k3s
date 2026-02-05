@@ -75,6 +75,7 @@ class Cluster::Delete
   private def delete_instances
     initialize_masters
     initialize_worker_nodes
+    initialize_rama_instances
     detect_nodes_with_kubectl
 
     channel = Channel(String | Exception).new
@@ -152,6 +153,20 @@ class Cluster::Delete
           "#{settings.cluster_name}-#{instance_type_suffix(node_pool)}pool-#{node_pool.name}-worker#{i + 1}"
         )
       end
+    end
+  end
+
+  private def initialize_rama_instances
+    return unless (rama = settings.rama)
+
+    rama.zookeeper.count.times do |i|
+      instance_deletors << create_instance_deleter("#{settings.cluster_name}-rama-zookeeper#{i + 1}")
+    end
+
+    instance_deletors << create_instance_deleter("#{settings.cluster_name}-rama-conductor")
+
+    rama.supervisor.count.times do |i|
+      instance_deletors << create_instance_deleter("#{settings.cluster_name}-rama-supervisor#{i + 1}")
     end
   end
 
